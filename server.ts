@@ -2,8 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
-import { SiteDraft, SiteSummary } from './src/types/builder.ts';
+import type { SiteDraft, SiteSummary } from './src/types/builder.ts';
 import { compileVisualBuilderHtml, injectSeoIntoHtml } from './src/utils/htmlCompiler.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -380,7 +379,65 @@ async function startServer() {
     res.send(file.content);
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  // Support direct *.rachib.com Host-header subdomain routing in production
+  app.use((req, res, next) => {
+    const host = (req.hostname || '').toLowerCase();
+    if (
+      host.endsWith('.rachib.com') &&
+      host !== 'www.rachib.com' &&
+      !req.path.startsWith('/api/') &&
+      !req.path.startsWith('/src/assets/')
+    ) {
+      const subdomain = host.slice(0, -'.rachib.com'.length);
+      const sites = ensureStore();
+      const site = sites.find((s) => s.status === 'published' && s.subdomain === subdomain);
+      if (!site) {
+        res
+          .status(404)
+          .type('html')
+          .send(
+            `<!DOCTYPE html><html lang="bn"><head><meta charset="UTF-8"><title>Site Not Found</title></head><body style="font-family:system-ui,sans-serif;padding:56px 24px;text-align:center;color:#0f172a;background:#f8fafc;"><h1>404 — ${subdomain}.rachib.com পাওয়া যায়নি</h1><p style="color:#475569;">এই সাবডোমেইনে এখনো কোনো ওয়েবসাইট পাবলিশ করা হয়নি।</p></body></html>`
+          );
+        return;
+      }
+      if (site.method === 'single-html') {
+        res.type('html').send(injectSeoIntoHtml(site.singleHtml, site));
+        return;
+      }
+      if (site.method === 'visual-builder') {
+        res.type('html').send(compileVisualBuilderHtml(site));
+        return;
+      }
+      const requestedPath = req.path.replace(/^\/+/, '') || site.entryFile || 'index.html';
+      const file =
+        site.projectFiles.find((f) => f.path.replace(/^\/+/, '') === requestedPath) ||
+        (requestedPath === '' ? site.projectFiles.find((f) => f.path.toLowerCase().endsWith('.html')) : undefined);
+      if (!file) {
+        res.status(404).send(`File not found: ${requestedPath}`);
+        return;
+      }
+      res.type(file.mimeType || 'application/octet-stream');
+      if (file.isBase64) {
+        res.send(Buffer.from(file.content, 'base64'));
+        return;
+      }
+      if (file.mimeType.includes('text/html') || file.path.toLowerCase().endsWith('.html')) {
+        res.send(injectSeoIntoHtml(file.content, site));
+        return;
+      }
+      res.send(file.content);
+      return;
+    }
+    next();
+  });
+
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT) ||
+    Boolean(process.env.RAILWAY_PUBLIC_DOMAIN);
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

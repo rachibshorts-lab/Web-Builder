@@ -1,4 +1,4 @@
-import { BuilderBlock, ProjectFile, SiteDraft } from '../types/builder';
+import type { BuilderBlock, ProjectFile, SiteDraft } from '../types/builder';
 
 function escapeHtml(str: string): string {
   return str
