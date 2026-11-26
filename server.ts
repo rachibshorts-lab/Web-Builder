@@ -433,6 +433,7 @@ async function startServer() {
 
   const isProd =
     process.env.NODE_ENV === 'production' ||
+    Boolean(process.env.RENDER) ||
     Boolean(process.env.RAILWAY_ENVIRONMENT) ||
     Boolean(process.env.RAILWAY_PUBLIC_DOMAIN);
 
