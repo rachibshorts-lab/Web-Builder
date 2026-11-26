@@ -1,0 +1,6 @@
+{
+  "name": "Rachib Web Builder",
+  "description": "Create and publish free websites to .rachib.com subdomains using single HTML files, multi-file project archives, or the built-in visual website builder.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
